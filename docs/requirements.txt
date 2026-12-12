@@ -1,0 +1,4 @@
+Sphinx>=8
+furo
+myst-parser
+breathe

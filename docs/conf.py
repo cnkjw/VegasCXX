@@ -1,0 +1,20 @@
+"""Sphinx configuration for the VegasCXX manual."""
+
+import os
+from pathlib import Path
+
+project = "VegasCXX"
+release = os.environ.get("VEGAS_VERSION", "0.1.0")
+extensions = ["myst_parser", "breathe", "sphinx.ext.mathjax"]
+myst_enable_extensions = ["dollarmath"]
+html_theme = "furo"
+exclude_patterns = ["_build"]
+# Breathe emits the enclosing namespace of a documented C++ base as a reference.
+nitpick_ignore = [("cpp:identifier", "vegas")]
+
+breathe_projects = {
+    "VegasCXX": os.environ.get(
+        "VEGAS_DOXYGEN_XML", str(Path(__file__).parent / "_build" / "xml")
+    )
+}
+breathe_default_project = "VegasCXX"

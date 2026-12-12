@@ -1,0 +1,98 @@
+# VegasCXX
+
+VegasCXX is a C++23, header-only VEGAS+ integrator with zero external library
+dependencies. It uses the `vegas` namespace and combines an adaptive importance
+map with variance-based allocation of evaluations across strata.
+
+- Integrate scalar or vector functions over finite boxes, one point or one batch at a time.
+- Train a grid and stratum allocation, then freeze both for a production estimate.
+- Inspect per-iteration estimates, standard errors, covariance, and χ²/Q.
+- Use the internal `vegas::xoshiro256pp` engine directly as a standard C++ generator.
+
+## Quick start
+
+```cpp
+#include <vegas/vegas.hpp>
+
+#include <iostream>
+#include <span>
+
+int main() {
+    vegas::integrator integrate({{0, 1}, {0, 1}}, 42);
+    const auto f = [](std::span<const double> x) { return x[0] * x[1]; };
+
+    vegas::integration_options options;
+    options.iterations = 5;
+    options.evaluations = 10'000;
+    (void)integrate(f, options);
+
+    options.adapt = false;
+    const auto result = integrate(f, options);
+    std::cout << result.value() << " +/- " << result.standard_error() << '\n';
+}
+```
+
+The exact value is 0.25. Add this repository's `include/` directory to your
+include path, or use the CMake target.
+
+```cmake
+add_subdirectory(VegasCXX)
+target_link_libraries(my_program PRIVATE vegas::vegas)
+```
+
+To install the headers and CMake package:
+
+```sh
+cmake -S . -B build -DVEGAS_BUILD_TESTS=OFF
+cmake --install build --prefix /path/to/prefix
+```
+
+```cmake
+find_package(vegas CONFIG REQUIRED)
+target_link_libraries(my_program PRIVATE vegas::vegas)
+```
+
+Point `CMAKE_PREFIX_PATH` at the installation prefix if it is outside the
+usual search locations.
+
+## Tests and documentation
+
+```sh
+cmake -S . -B build -DVEGAS_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+Build the HTML manual with Doxygen and a Python environment that has Sphinx,
+Furo, MyST, and Breathe installed.
+
+```sh
+python -m pip install -r docs/requirements.txt
+cmake -S . -B build-docs -DVEGAS_BUILD_DOCS=ON -DVEGAS_BUILD_TESTS=OFF
+cmake --build build-docs --target vegas_docs
+```
+
+Open `build-docs/docs/html/index.html`. The [user guide](docs/guide.md) covers
+batched and vector integrals. The [validation report](docs/validation.md)
+includes a reproducible comparison with Python `vegas` at matched sample budgets.
+
+## Origins and license
+
+- G. Peter Lepage's Python `vegas` is the reference for VEGAS+ behavior and the
+  grid adaptation used here. The C++ library follows the general integration
+  workflow of Python `Integrator` and `AdaptiveMap`. The comparison uses
+  Python `vegas` 6.4.1. [Python project](https://github.com/gplepage/vegas) ·
+  [Reference source](https://github.com/gplepage/vegas/tree/cea29011c4f6f1d3d0378fe294f9f2793e22c356) ·
+  [VEGAS+ paper](https://doi.org/10.1016/j.jcp.2021.110386)
+- Christopher Schwan's `hep-mc` was a C++ reference for the piecewise-linear
+  importance-sampling interface. Its VEGAS routine trains the importance map.
+  VegasCXX implements both importance-map training and variance-based
+  stratified allocation. [hep-mc project](https://github.com/cschwan/hep-mc) ·
+  [Reference source](https://github.com/cschwan/hep-mc/blob/4a58c92987d801c5c247a009f4e4fd83d6e6fd60/include/hep/mc/vegas.hpp)
+- David Blackman and Sebastiano Vigna published the reference xoshiro256++ and
+  its jump polynomials. [RNG reference](https://prng.di.unimi.it/xoshiro256plusplus.c) ·
+  [SplitMix64 reference](https://prng.di.unimi.it/splitmix64.c)
+
+VegasCXX is distributed under the GNU General Public License version 3 or
+later (`GPL-3.0-or-later`), matching the terms declared in the relevant Python
+`vegas` and `hep-mc` source files. See [LICENSE](LICENSE).

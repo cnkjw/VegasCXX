@@ -18,6 +18,17 @@ if(VEGAS_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
 
+option(VEGAS_BUILD_BENCHMARKS "Build the optional Python comparison driver" OFF)
+if(VEGAS_BUILD_BENCHMARKS)
+    add_executable(vegas_benchmark benchmarks/vegas_benchmark.cpp)
+    target_link_libraries(vegas_benchmark PRIVATE vegas::vegas)
+endif()
+
+option(VEGAS_BUILD_DOCS "Enable the Sphinx documentation target" OFF)
+if(VEGAS_BUILD_DOCS)
+    add_subdirectory(docs)
+endif()
+
 set(vegas_package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/vegas")
 configure_package_config_file(
     cmake/vegas-config.cmake.in "${CMAKE_CURRENT_BINARY_DIR}/vegas-config.cmake"
