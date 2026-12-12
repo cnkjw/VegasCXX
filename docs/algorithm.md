@@ -1,5 +1,11 @@
 # Algorithm and statistical output
 
+G. Peter Lepage introduced VEGAS+ in “Adaptive Multidimensional Integration:
+VEGAS Enhanced”, *J. Comput. Phys.* **439** (2021) 110386. Section 2 reviews
+adaptive importance sampling, and Section 3 describes how VEGAS+ adds adaptive
+stratified sampling. [arXiv:2009.05112](https://arxiv.org/abs/2009.05112) ·
+[Journal article](https://doi.org/10.1016/j.jcp.2021.110386)
+
 ## Importance sampling
 
 For a $D$-dimensional physical box, each coordinate $x_d(y_d)$ is a
@@ -42,8 +48,7 @@ without changing its moments. Both adaptive mechanisms use the same component
 of a vector integrand. Choose a component whose support covers the structures
 important to the other outputs.
 
-See Sections 2 and 3 of [Lepage's VEGAS+ paper](https://doi.org/10.1016/j.jcp.2021.110386)
-and the [Python vegas algorithm documentation](https://vegas.readthedocs.io/en/latest/background.html).
+See also the [Python vegas algorithm documentation](https://vegas.readthedocs.io/en/latest/background.html).
 
 ## Combining iterations
 

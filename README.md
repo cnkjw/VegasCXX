@@ -12,6 +12,13 @@ map with variance-based allocation of evaluations across strata.
 - Inspect per-iteration estimates, standard errors, covariance, and χ²/Q.
 - Use the internal `vegas::xoshiro256pp` engine directly as a standard C++ generator.
 
+> **Original VEGAS+ paper**
+>
+> G. Peter Lepage, “Adaptive Multidimensional Integration: VEGAS Enhanced”,
+> *J. Comput. Phys.* **439** (2021) 110386.
+> [arXiv:2009.05112](https://arxiv.org/abs/2009.05112) ·
+> [Journal article](https://doi.org/10.1016/j.jcp.2021.110386)
+
 ## Quick start
 
 ```cpp
@@ -110,8 +117,7 @@ reproduction commands in the [benchmark report](docs/validation.md#single-thread
   grid adaptation used here. The C++ library follows the general integration
   workflow of Python `Integrator` and `AdaptiveMap`. The comparison uses
   Python `vegas` 6.4.1. [Python project](https://github.com/gplepage/vegas) ·
-  [Reference source](https://github.com/gplepage/vegas/tree/cea29011c4f6f1d3d0378fe294f9f2793e22c356) ·
-  [VEGAS+ paper](https://doi.org/10.1016/j.jcp.2021.110386)
+  [Reference source](https://github.com/gplepage/vegas/tree/cea29011c4f6f1d3d0378fe294f9f2793e22c356)
 - Christopher Schwan's `hep-mc` was a C++ reference for the piecewise-linear
   importance-sampling interface. Its VEGAS routine trains the importance map.
   VegasCXX implements both importance-map training and variance-based
