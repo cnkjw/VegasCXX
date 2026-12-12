@@ -5,3 +5,4 @@ function(vegas_add_test name)
 endfunction()
 
 vegas_add_test(test_rng)
+vegas_add_test(test_map)
