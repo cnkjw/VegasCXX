@@ -61,13 +61,14 @@ public:
         return adaptive_map(std::move(axes));
     }
 
+    /// Number of axes in the box.
     [[nodiscard]] std::size_t dimensions() const noexcept { return axes_.size(); }
 
     /// View the bin edges of an axis until the map is assigned to or retrained.
     [[nodiscard]] std::span<const double> edges(std::size_t axis) const { return axes_.at(axis); }
 
     /// Map one unit point into physical coordinates and return the forward Jacobian.
-    /// Both views must have dimensions() entries and may refer to the same point.
+    /// Supply one coordinate per axis in each view. Both views may refer to the same point.
     double map(std::span<const double> unit, std::span<double> physical) const {
         check_shape(unit, physical);
         if (!std::ranges::all_of(unit, [](double y) { return y >= 0 && y <= 1; })) {

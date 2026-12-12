@@ -16,6 +16,7 @@ namespace vegas {
 /// https://prng.di.unimi.it/splitmix64.c for the authors' public-domain reference.
 class xoshiro256pp {
 public:
+    /// Unsigned integer returned by a generator call.
     using result_type = std::uint64_t;
 
     /// Construct a reproducible stream from a 64-bit seed.
@@ -31,7 +32,9 @@ public:
         }
     }
 
+    /// Smallest 64-bit output value.
     [[nodiscard]] static constexpr result_type min() noexcept { return 0; }
+    /// Largest 64-bit output value.
     [[nodiscard]] static constexpr result_type max() noexcept {
         return std::numeric_limits<result_type>::max();
     }
@@ -71,6 +74,7 @@ public:
                     0x77710069854ee241ULL, 0x39109bb02acbe635ULL});
     }
 
+    /// Compare engine states.
     friend constexpr bool operator==(const xoshiro256pp&, const xoshiro256pp&) = default;
 
 private:

@@ -6,3 +6,5 @@ endfunction()
 
 vegas_add_test(test_rng)
 vegas_add_test(test_map)
+vegas_add_test(test_statistics)
+vegas_add_test(test_integrator)
