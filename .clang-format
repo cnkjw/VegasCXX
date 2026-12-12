@@ -1,0 +1,21 @@
+---
+Language: Cpp
+BasedOnStyle: LLVM
+Standard: Latest
+
+IndentWidth: 4
+ContinuationIndentWidth: 4
+AccessModifierOffset: -4
+UseTab: Never
+ColumnLimit: 110
+
+BreakBeforeBraces: Attach
+NamespaceIndentation: None
+PointerAlignment: Left
+ReferenceAlignment: Pointer
+AllowShortFunctionsOnASingleLine: Inline
+RequiresClausePosition: OwnLine
+IndentRequiresClause: true
+
+IncludeBlocks: Preserve
+SpacesBeforeTrailingComments: 2
