@@ -1,5 +1,8 @@
 # VegasCXX
 
+[![Documentation](https://img.shields.io/badge/docs-online-blue?logo=sphinx)](https://cnkjw.github.io/VegasCXX/)
+[![Documentation build](https://github.com/cnkjw/VegasCXX/actions/workflows/docs.yml/badge.svg?branch=master)](https://github.com/cnkjw/VegasCXX/actions/workflows/docs.yml)
+
 VegasCXX is a C++23, header-only VEGAS+ integrator with zero external library
 dependencies. It uses the `vegas` namespace and combines an adaptive importance
 map with variance-based allocation of evaluations across strata.
@@ -63,8 +66,10 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Build the HTML manual with Doxygen and a Python environment that has Sphinx,
-Furo, MyST, and Breathe installed.
+Read the [online manual](https://cnkjw.github.io/VegasCXX/) for the user guide,
+algorithm, C++ API reference, and numerical validation.
+
+To build the manual locally, install Doxygen and use a Python 3.10+ environment.
 
 ```sh
 python -m pip install -r docs/requirements.txt

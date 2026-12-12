@@ -6,8 +6,14 @@ from pathlib import Path
 project = "VegasCXX"
 release = os.environ.get("VEGAS_VERSION", "0.1.0")
 extensions = ["myst_parser", "breathe", "sphinx.ext.mathjax"]
-myst_enable_extensions = ["dollarmath"]
+myst_enable_extensions = ["dollarmath", "amsmath"]
 html_theme = "furo"
+html_baseurl = "https://cnkjw.github.io/VegasCXX/"
+html_theme_options = {
+    "source_repository": "https://github.com/cnkjw/VegasCXX/",
+    "source_branch": "master",
+    "source_directory": "docs/",
+}
 exclude_patterns = ["_build"]
 # Breathe emits the enclosing namespace of a documented C++ base as a reference.
 nitpick_ignore = [("cpp:identifier", "vegas")]
