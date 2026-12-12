@@ -15,7 +15,6 @@
 #include <stdexcept>
 #include <string_view>
 #include <system_error>
-#include <vector>
 
 namespace benchmark {
 
@@ -56,8 +55,7 @@ inline integral named_integral(std::string_view name) {
     throw std::invalid_argument("unknown benchmark case");
 }
 
-template <class Unsigned>
-Unsigned integer(std::string_view token) {
+template <class Unsigned> Unsigned integer(std::string_view token) {
     Unsigned value{};
     const auto [end, error] = std::from_chars(token.data(), token.data() + token.size(), value);
     if (error != std::errc{} || end != token.data() + token.size()) {
@@ -68,40 +66,36 @@ Unsigned integer(std::string_view token) {
 
 struct workload {
     integral function;
-    std::string_view method;
-    std::uint64_t seed;
-    std::size_t production_iterations;
-    std::size_t production_budget;
-    std::vector<std::size_t> training_budgets;
+    std::uint32_t seed;
+    std::size_t evaluations;
+    unsigned warmup_iterations;
+    unsigned production_iterations;
 };
 
 inline workload parse(int argc, char** argv) {
-    if (argc < 7) {
+    if (argc != 6) {
+        throw std::invalid_argument("usage: DRIVER CASE SEED NEVAL WARMUP_ITERATIONS PRODUCTION_ITERATIONS");
+    }
+    workload parameters{named_integral(argv[1]), integer<std::uint32_t>(argv[2]),
+                        integer<std::size_t>(argv[3]), integer<unsigned>(argv[4]),
+                        integer<unsigned>(argv[5])};
+    if (parameters.evaluations < 2 || parameters.warmup_iterations == 0 ||
+        parameters.production_iterations < 2) {
         throw std::invalid_argument(
-            "usage: DRIVER CASE METHOD SEED PRODUCTION_ITERATIONS PRODUCTION_BUDGET TRAINING_BUDGET...");
-    }
-    workload parameters{named_integral(argv[1]), argv[2], integer<std::uint64_t>(argv[3]),
-                        integer<std::size_t>(argv[4]), integer<std::size_t>(argv[5]), {}};
-    if (parameters.production_iterations == 0 || parameters.production_budget < 2) {
-        throw std::invalid_argument("production needs at least one iteration and two points per iteration");
-    }
-    for (int i = 6; i < argc; ++i) {
-        const auto budget = integer<std::size_t>(argv[i]);
-        if (budget < 2) {
-            throw std::invalid_argument("a training iteration needs at least two points");
-        }
-        parameters.training_budgets.push_back(budget);
+            "need at least two points per iteration, one warm-up and two production iterations");
     }
     return parameters;
 }
 
-inline void write_result(double mean, double error, std::size_t production_calls,
-                         std::size_t training_calls, clock::duration training,
-                         clock::duration production, double native_error) {
-    std::cout << std::setprecision(std::numeric_limits<double>::max_digits10)
-              << mean << ' ' << error << ' ' << production_calls << ' ' << training_calls << ' '
-              << std::chrono::duration<double>(training).count() << ' '
-              << std::chrono::duration<double>(production).count() << ' ' << native_error << '\n';
+inline void write_run(std::size_t warmup_calls, std::size_t production_calls, clock::duration warmup,
+                      clock::duration production) {
+    std::cout << std::setprecision(std::numeric_limits<double>::max_digits10) << warmup_calls << ' '
+              << production_calls << ' ' << std::chrono::duration<double>(warmup).count() << ' '
+              << std::chrono::duration<double>(production).count() << '\n';
+}
+
+inline void write_iteration(double value, double variance) {
+    std::cout << value << ' ' << variance << '\n';
 }
 
 }  // namespace benchmark

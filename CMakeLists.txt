@@ -32,6 +32,13 @@ if(VEGAS_BUILD_BENCHMARKS)
         target_compile_features(hep_mc_benchmark PRIVATE cxx_std_23)
         target_include_directories(hep_mc_benchmark SYSTEM PRIVATE "${VEGAS_HEP_MC_SOURCE_DIR}/include")
     endif()
+
+    find_package(GSL QUIET)
+    if(GSL_FOUND)
+        add_executable(gsl_benchmark benchmarks/gsl_benchmark.cpp)
+        target_compile_features(gsl_benchmark PRIVATE cxx_std_23)
+        target_link_libraries(gsl_benchmark PRIVATE GSL::gsl GSL::gslcblas)
+    endif()
 endif()
 
 option(VEGAS_BUILD_DOCS "Enable the Sphinx documentation target" OFF)

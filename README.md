@@ -78,8 +78,31 @@ cmake --build build-docs --target vegas_docs
 ```
 
 Open `build-docs/docs/html/index.html`. The [user guide](docs/guide.md) covers
-batched and vector integrals. The [validation report](docs/validation.md)
-includes a reproducible comparison with Python `vegas` at matched sample budgets.
+batched and vector integrals.
+
+## Benchmarks
+
+Five implementations ran single-threaded on an Apple M3. The benchmark uses
+three analytic integrals, 20,000 or 100,000 requested evaluations per
+iteration, six adaptive iterations and four frozen iterations. Each case and
+budget uses 64 seeds and three timing repetitions per seed.
+
+The ranges span the six case and budget combinations. Time and relative
+RMSE are divided by the VegasCXX result for the same combination.
+
+| Implementation | Time / VegasCXX | RMSE / VegasCXX | Mean Q |
+| --- | ---: | ---: | ---: |
+| VegasCXX | 1.00 | 1.00 | 0.45–0.55 |
+| Python vegas | 16.52–39.13 | 0.85–1.52 | 0.47–0.54 |
+| Python vegas (batch) | 1.90–2.80 | 0.85–1.52 | 0.47–0.54 |
+| hep-mc | 0.94–1.34 | 0.86–18.36 | 0.44–0.51 |
+| GSL VEGAS | 0.94–1.29 | 0.15–2.08 | 0.45–0.54 |
+
+VegasCXX had the shortest median time in four combinations. On the signed
+case, hep-mc had the shortest time at 20,000 and GSL VEGAS at 100,000.
+
+See the phase timings, accuracy, coverage, actual sample counts, and
+reproduction commands in the [benchmark report](docs/validation.md#single-threaded-vegas-benchmarks).
 
 ## Origins and license
 
