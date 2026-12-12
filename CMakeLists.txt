@@ -1,0 +1,36 @@
+cmake_minimum_required(VERSION 3.23)
+project(VegasCXX VERSION 0.1.0 LANGUAGES CXX)
+
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
+set(CMAKE_CXX_EXTENSIONS OFF)
+add_library(vegas INTERFACE)
+add_library(vegas::vegas ALIAS vegas)
+target_compile_features(vegas INTERFACE cxx_std_23)
+target_include_directories(vegas INTERFACE
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
+
+option(VEGAS_BUILD_TESTS "Build the dependency-free unit tests" ${PROJECT_IS_TOP_LEVEL})
+if(VEGAS_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
+
+set(vegas_package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/vegas")
+configure_package_config_file(
+    cmake/vegas-config.cmake.in "${CMAKE_CURRENT_BINARY_DIR}/vegas-config.cmake"
+    INSTALL_DESTINATION "${vegas_package_dir}")
+write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/vegas-config-version.cmake"
+    COMPATIBILITY SameMinorVersion ARCH_INDEPENDENT)
+
+install(TARGETS vegas EXPORT vegas-targets)
+install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+install(EXPORT vegas-targets NAMESPACE vegas:: DESTINATION "${vegas_package_dir}")
+install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/vegas-config.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/vegas-config-version.cmake"
+    DESTINATION "${vegas_package_dir}")
+install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/VegasCXX")
