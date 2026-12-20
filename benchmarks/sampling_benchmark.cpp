@@ -44,17 +44,32 @@ int main(int argc, char** argv) try {
     }
     const std::string_view mode = argv[1];
     const auto seed = benchmark::integer<std::uint32_t>(argv[2]);
-    vegas::integrator integ({{0, 1}, {0, 1}, {0, 1}, {0, 1}}, seed);
+    const bool matched = mode == "matched";
+    const std::array<vegas::interval, 4> box{{{0, 1}, {0, 1}, {0, 1}, {0, 1}}};
+    // 170 map intervals per axis accommodate both the 10 and 17 stratum layouts.
+    auto integ = matched ? vegas::integrator(vegas::adaptive_map(box, 170), seed)
+                         : vegas::integrator(box, seed);
     vegas::integration_options opts;
     opts.iterations = 3;
     opts.evaluations = 20'000;
-    opts.strata = {5, 5, 5, 5};
+    opts.strata.assign(4, matched ? 10 : 5);
+    if (matched) {
+        opts.beta = 0;
+    }
     const auto f = [](point x) { return evaluate(x).signed_value; };
-    (void)integ(f, opts);
+    histogram a, b;
+    std::ofstream replay;
+    const auto training_start = benchmark::clock::now();
+    const auto training = integ(f, opts);
+    const auto start = benchmark::clock::now();
     opts.adapt = false;
     opts.iterations = 6;
-    opts.evaluations = 200'000;
-    std::ofstream replay;
+    opts.evaluations = matched ? 167'042 : 200'000;
+    if (matched) {
+        // Freeze the learned map in a new layout, with a distinct production stream.
+        integ = vegas::integrator(integ.grid(), seed ^ 0x8000'0000U);
+        opts.strata.assign(4, 17);
+    }
     if (argc == 4) {
         if (mode != "histogram") {
             throw std::invalid_argument("replay output requires histogram mode");
@@ -64,7 +79,6 @@ int main(int argc, char** argv) try {
         replay.open(argv[3]);
         replay << std::setprecision(17);
     }
-    histogram a, b;
     double checksum = 0;
     auto fill = [&](point x, double weight) {
         const auto e = evaluate(x);
@@ -72,7 +86,7 @@ int main(int argc, char** argv) try {
         b.fill(e.bin, e.positive_value * weight / bin_volume);
         return e.signed_value;
     };
-    const auto start = benchmark::clock::now();
+    auto evaluations = opts.iterations * opts.evaluations;
     if (mode == "scalar") {
         checksum = integ(f, opts).value();
     } else if (mode == "weighted") {
@@ -86,7 +100,7 @@ int main(int argc, char** argv) try {
         if (std::abs(checksum - result.value()) > 1e-12) {
             throw std::runtime_error("weighted checksum mismatch");
         }
-    } else if (mode == "histogram") {
+    } else if (mode == "histogram" || matched) {
         const auto result = integ.integrate_weighted(
             [&](point x, auto s) {
                 if (replay.is_open()) {
@@ -96,6 +110,7 @@ int main(int argc, char** argv) try {
             },
             opts);
         checksum = result.value();
+        evaluations = result.evaluations;
     } else if (mode == "batch_weighted") {
         const auto result = integ.integrate_batch_weighted(
             1,
@@ -137,7 +152,9 @@ int main(int argc, char** argv) try {
         throw std::invalid_argument("unknown sampling mode");
     }
     const auto elapsed = std::chrono::duration<double>(benchmark::clock::now() - start).count();
-    std::cout << std::setprecision(17) << opts.iterations * opts.evaluations << ' ' << elapsed << ' '
+    const auto train_seconds = std::chrono::duration<double>(start - training_start).count();
+    std::cout << std::setprecision(17) << training.evaluations << ' ' << train_seconds << ' '
+              << evaluations << ' ' << elapsed << ' '
               << checksum << '\n';
     for (std::size_t i = 0; i < bins; ++i) {
         std::cout << a.sum[i] << ' ' << b.sum[i] << ' ' << std::sqrt(a.squares[i]) << ' '
