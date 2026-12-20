@@ -109,6 +109,14 @@ views before returning. It can evaluate points in parallel and place their
 values in the same row order. Give each concurrent integration its own
 integrator instance.
 
+## Stream weighted events
+
+Use [weighted sampling](sampling.md) for external histograms. Python
+`random()` and `random_batch()` each stream one iteration. The corresponding
+C++ methods `sample()` and `sample_batch()` accept multiple iterations and
+include the average in each weight. To return an integral and fill histograms
+on the same points, use `integrate_weighted()` with `adapt = false`.
+
 ## Reuse a map or a random stream
 
 Copy `integrate.grid()` to reuse a trained map as a value, or construct one from

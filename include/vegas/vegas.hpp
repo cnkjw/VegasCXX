@@ -5,6 +5,7 @@
 #include <vegas/adaptive_map.hpp>
 #include <vegas/integrator.hpp>
 #include <vegas/result.hpp>
+#include <vegas/sampling.hpp>
 #include <vegas/xoshiro256pp.hpp>
 
 #endif

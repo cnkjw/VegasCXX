@@ -9,6 +9,7 @@ map with variance-based allocation of evaluations across strata.
 
 - Integrate scalar or vector functions over finite boxes, one point or one batch at a time.
 - Train a grid and stratum allocation, then freeze both for a production estimate.
+- [Stream weighted samples or fill histograms during integration](docs/sampling.md).
 - Inspect per-iteration estimates, standard errors, covariance, and χ²/Q.
 - Use the internal `vegas::xoshiro256pp` engine directly as a standard C++ generator.
 
@@ -88,6 +89,10 @@ Open `build-docs/docs/html/index.html`. The [user guide](docs/guide.md) covers
 batched and vector integrals.
 
 ## Benchmarks
+
+The [weighted sampling comparison](docs/sampling-validation.md) checks
+histograms against analytic bin integrals, Python vegas and the Owens
+Fortran routines. The Python and Fortran dependencies are optional.
 
 Five implementations ran single-threaded on an Apple M3. The benchmark uses
 three analytic integrals, 20,000 or 100,000 requested evaluations per

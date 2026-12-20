@@ -23,6 +23,9 @@ if(VEGAS_BUILD_BENCHMARKS)
     add_executable(vegas_benchmark benchmarks/vegas_benchmark.cpp)
     target_link_libraries(vegas_benchmark PRIVATE vegas::vegas)
 
+    add_executable(sampling_benchmark benchmarks/sampling_benchmark.cpp)
+    target_link_libraries(sampling_benchmark PRIVATE vegas::vegas)
+
     set(VEGAS_HEP_MC_SOURCE_DIR "" CACHE PATH "Path to a hep-mc source checkout")
     if(VEGAS_HEP_MC_SOURCE_DIR)
         if(NOT EXISTS "${VEGAS_HEP_MC_SOURCE_DIR}/include/hep/mc/vegas.hpp")

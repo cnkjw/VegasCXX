@@ -14,6 +14,24 @@
 :members:
 ```
 
+## Weighted sampling
+
+```{doxygenstruct} vegas::sampling_options
+:members:
+```
+
+```{doxygenstruct} vegas::sample_info
+:members:
+```
+
+```{doxygenclass} vegas::sample_batch_view
+:members:
+```
+
+```{doxygenstruct} vegas::sampling_result
+:members:
+```
+
 ## Adaptive map
 
 ```{doxygenclass} vegas::adaptive_map
