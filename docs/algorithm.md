@@ -33,6 +33,16 @@ proportion to $s_h^\beta$, where $s_h$ is the estimated within-cell standard
 deviation of the transformed integrand. Integer apportionment uses precisely
 the requested number of evaluations per iteration.
 
+When balancing a layout for $N$ evaluations, the default maximum cell
+count is $\max(1,\lfloor(N-\lfloor N a\rfloor)/2\rfloor)$, with
+$a$ equal to `adaptive_fraction` if `beta > 0` and zero otherwise.
+VegasCXX starts with the largest equal count per axis that fits, then adds
+one cell along each successive axis while the product fits. A new layout
+has no learned deviations. The allocator divides the budget evenly and
+gives the first cells one extra sample each until the remainder is spent.
+The [production policy](guide.md#production-stratification) controls when
+the integrator reuses the existing layout and deviations.
+
 Let $n_h$ be the number of points in cell $h$, $\bar g_h$ its sample mean, and
 $S_h$ its unbiased sample covariance matrix. The iteration estimate and its
 covariance are

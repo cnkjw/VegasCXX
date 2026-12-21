@@ -43,8 +43,7 @@ Each call fixes a stratum layout. Within each iteration it also fixes the map
 and allocation. It updates the map and variance-based allocation between
 iterations when adaptation is enabled. Training calls and production
 calls return separate statistical summaries. A production call advances the
-random stream and keeps the map and learned stratum deviations fixed. Its sample
-budget may change as long as every stratum can retain two samples.
+random stream and keeps the trained importance map fixed.
 
 Automatic stratification balances the number of cells per axis. To concentrate
 strata along selected axes, set `options.strata` to one positive count per axis
@@ -53,9 +52,8 @@ evaluations per iteration. Automatic remapping and a new stratum layout can be
 selected during another adaptive call. When the layout changes, the previous
 stratum deviations no longer apply.
 
-Set `alpha = 0` to keep the importance grid fixed during training or `beta = 0`
+Set `alpha = 0` to skip importance grid learning during training or `beta = 0`
 to give every stratum an equal share of the budget, up to integer rounding.
-A frozen call with `beta = 0` uses uniform allocation on the existing layout.
 The squared transformed integrand and stratum deviation are computed from
 `adaptation_component`. The default is component zero.
 
@@ -67,6 +65,63 @@ The squared transformed integrand and stratum deviation are computed from
 | `adapt=False` | `adapt = false` |
 | `lbatchintegrand` | `integrate_batch` with point-major buffers |
 | `RAvg`, `RAvgArray` | `integration_result` |
+
+## Production stratification
+
+The production budget can differ from the training budget. Choose how to
+partition the unit box once at the start of a frozen call. The same policy
+applies to ordinary integration with `adapt = false`, weighted integration
+and standalone sampling. Adaptive training retains its existing rules.
+
+| `vegas::stratification_policy` | Empty `strata` with a previous layout | Learned cell deviations |
+| --- | --- | --- |
+| `preserve` (default) | Keep the layout, even if the budget changes. | Keep and use them to apportion the new budget. |
+| `recompute` | Balance the axes for the current budget on every call. | Discard them even if the layout stays the same. |
+| `automatic` | Balance again if `evaluations` changed since the last successful call. Otherwise keep the layout. | Keep them only if the resulting layout is identical. |
+
+An explicit `strata` vector always selects the requested layout. With
+`preserve`, changing an established layout raises `std::invalid_argument`.
+The other two policies allow replacement. All policies require one positive
+count per axis and at least two samples per cell. If a smaller budget cannot
+support the old layout, clear `strata` and use `automatic` or `recompute`.
+On the first call, an empty `strata` selects a balanced layout.
+
+For example, train with 625 cells and increase the production budget tenfold.
+
+```cpp
+#include <vegas/vegas.hpp>
+
+int main() {
+    vegas::integrator integ({{0, 1}, {0, 1}, {0, 1}, {0, 1}}, 42);
+    vegas::integration_options opts;
+    opts.iterations = 3;
+    opts.evaluations = 20'000;
+    opts.strata = {5, 5, 5, 5};
+    auto f = [](auto x) { return (x[0] - 0.49) * (1 + x[1]) * (1 + x[2]) * (1 + x[3]); };
+    (void)integ(f, opts);
+
+    opts.adapt = false;
+    opts.iterations = 6;
+    opts.evaluations = 200'000;
+    opts.strata.clear();  // Remove the explicit training layout.
+    opts.stratification_policy = vegas::stratification_policy::automatic;
+    const auto result = integ(f, opts);
+    // integ.strata() now contains {13, 13, 12, 12}.
+    return result.evaluations == 1'200'000 ? 0 : 1;
+}
+```
+
+Here both `automatic` and `recompute` start with a uniform allocation of
+eight or nine points per cell. The 1000 importance intervals on each axis
+stay unchanged. The integrator continues the same random stream and retains
+the chosen layout after the call. Changing only `iterations`, `batch_size`,
+`beta` or `adaptive_fraction` does not trigger automatic rebalancing. A call
+with `beta = 0` uses uniform allocation on the selected layout.
+
+Finer cells can reduce within-cell variation. A reliable learned allocation
+can also be valuable, particularly when only a few cells contain a peak.
+`automatic` checks the budget and layout only. It does not estimate which
+choice will have lower variance. Compare [the measured trade-offs](sampling-validation.md).
 
 ## Vector and batch integrands
 
@@ -108,6 +163,14 @@ must fill all output entries with finite values and complete any work on those
 views before returning. It can evaluate points in parallel and place their
 values in the same row order. Give each concurrent integration its own
 integrator instance.
+
+## Stream weighted events
+
+Use [weighted sampling](sampling.md) for external histograms. Python
+`random()` and `random_batch()` each stream one iteration. The corresponding
+C++ methods `sample()` and `sample_batch()` accept multiple iterations and
+include the average in each weight. To return an integral and fill histograms
+on the same points, use `integrate_weighted()` with `adapt = false`.
 
 ## Reuse a map or a random stream
 

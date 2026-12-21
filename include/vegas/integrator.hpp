@@ -17,25 +17,14 @@
 #include <vector>
 
 #include <vegas/adaptive_map.hpp>
+#include <vegas/detail/sampling.hpp>
 #include <vegas/detail/statistics.hpp>
 #include <vegas/detail/stratification.hpp>
 #include <vegas/result.hpp>
+#include <vegas/sampling.hpp>
 #include <vegas/xoshiro256pp.hpp>
 
 namespace vegas {
-
-/// Options for one integration call.
-struct integration_options {
-    std::size_t iterations = 10;    ///< Number of iterations in this call.
-    std::size_t evaluations = 1000; ///< Exact budget for each iteration.
-    double alpha = 0.5;             ///< Importance-map damping. Zero disables grid updates.
-    double beta = 0.75;             ///< Exponent of stratum standard deviation in allocation.
-    double adaptive_fraction = 0.75; ///< Maximum share of each budget assigned by variance.
-    bool adapt = true;               ///< Update the map and the stratum variances.
-    std::size_t batch_size = 4096;    ///< Maximum number of points in a batch callback.
-    std::size_t adaptation_component = 0; ///< Component used to train both adaptive mechanisms.
-    std::vector<std::size_t> strata;       ///< Optional explicit cell counts along each axis.
-};
 
 /// Stateful VEGAS+ integrator for finite boxes.
 /// A successful call advances its random stream and retains its trained sampling state.
@@ -99,11 +88,93 @@ public:
         requires std::invocable<Function&, std::size_t, std::span<const double>, std::span<double>>
     integration_result integrate_batch(std::size_t components, Function&& function,
                                        const integration_options& options = {}) {
+        return run<mode::standard>(components, function, options);
+    }
+
+    /// Invoke f(point, info) for each weighted point without computing integral statistics.
+    template <class Function>
+        requires std::invocable<Function&, std::span<const double>, const sample_info&>
+    sampling_result sample(Function&& function, const sampling_options& options = {}) {
+        return sample_batch(
+            [&](const sample_batch_view& batch) {
+                for (std::size_t i = 0; i < batch.size(); ++i) {
+                    const auto info = batch.info(i);
+                    std::invoke(function, batch.point(i), info);
+                }
+            },
+            options);
+    }
+
+    /// Stream weighted batches from a frozen integrator. Views expire when f(batch) returns.
+    template <class Function>
+        requires std::invocable<Function&, const sample_batch_view&>
+    sampling_result sample_batch(Function&& function, const sampling_options& options = {}) {
+        integration_options frozen;
+        frozen.adapt = false;
+        frozen.iterations = options.iterations;
+        frozen.evaluations = options.evaluations;
+        frozen.batch_size = options.batch_size;
+        frozen.beta = options.beta;
+        frozen.adaptive_fraction = options.adaptive_fraction;
+        frozen.strata = options.strata;
+        frozen.stratification_policy = options.stratification_policy;
+        return run<mode::sampling_only>(1, function, frozen);
+    }
+
+    /// Invoke f(point, info) during frozen production. Return the unweighted scalar value.
+    template <class Function>
+        requires std::invocable<Function&, std::span<const double>, const sample_info&> &&
+                 std::convertible_to<
+                     std::invoke_result_t<Function&, std::span<const double>, const sample_info&>, double>
+    integration_result integrate_weighted(Function&& function, const integration_options& options) {
+        return integrate_vector_weighted(
+            1,
+            [&](std::span<const double> point, const sample_info& info, std::span<double> output) {
+                output[0] = std::invoke(function, point, info);
+            },
+            options);
+    }
+
+    /// Invoke f(point, info, values) during frozen production. Write every unweighted component.
+    template <class Function>
+        requires std::invocable<Function&, std::span<const double>, const sample_info&, std::span<double>>
+    integration_result integrate_vector_weighted(std::size_t components, Function&& function,
+                                                 const integration_options& options) {
+        return integrate_batch_weighted(
+            components,
+            [&](const sample_batch_view& batch, std::span<double> output) {
+                for (std::size_t i = 0; i < batch.size(); ++i) {
+                    const auto info = batch.info(i);
+                    std::invoke(function, batch.point(i), info, output.subspan(i * components, components));
+                }
+            },
+            options);
+    }
+
+    /// Invoke f(batch, values) with point-major outputs. Requires adapt=false.
+    /// Use weights only for external accumulators. Write unweighted finite values.
+    template <class Function>
+        requires std::invocable<Function&, const sample_batch_view&, std::span<double>>
+    integration_result integrate_batch_weighted(std::size_t components, Function&& function,
+                                                const integration_options& options) {
+        if (options.adapt) {
+            throw std::invalid_argument("weighted integration requires adapt=false");
+        }
+        return run<mode::weighted_integration>(components, function, options);
+    }
+
+private:
+    using mode = detail::sampling_mode;
+
+    template <mode Mode, class Function>
+    auto run(std::size_t components, Function& function, const integration_options& options) {
         const auto dim = grid_.dimensions();
         validate(components, options);
         auto layout = choose_strata(options);
         const auto cells = detail::count_strata(layout, options.evaluations / 2);
-        auto deviations = layout == strata_ ? deviations_ : std::vector<double>(cells);
+        const bool reset =
+            !options.adapt && options.stratification_policy == stratification_policy::recompute;
+        auto deviations = !reset && layout == strata_ ? deviations_ : std::vector<double>(cells);
         auto grid = grid_;
         if (automatic_grid_ && (options.adapt || strata_.empty())) {
             constexpr std::size_t max_bins = 1000;
@@ -120,31 +191,44 @@ public:
         auto engine = engine_;
         const auto capacity = std::min(options.batch_size, options.evaluations);
         const bool train_map = options.adapt && options.alpha > 0;
-        batch_buffers buffer(capacity, dim, components, train_map);
-        integration_result result;
-        result.iterations.reserve(options.iterations);
-        for (std::size_t iteration = 0; iteration < options.iterations; ++iteration) {
-            const auto counts = detail::allocate_samples(options.evaluations,
-                                                         options.adaptive_fraction,
+        constexpr bool sampling_only = Mode == mode::sampling_only;
+        batch_buffers<Mode> buffer(capacity, dim, sampling_only ? 0 : components, train_map);
+        std::conditional_t<sampling_only, sampling_result, integration_result> result;
+        if constexpr (sampling_only) {
+            result = {options.iterations * options.evaluations, options.iterations, cells};
+            const auto counts = detail::allocate_samples(options.evaluations, options.adaptive_fraction,
                                                          options.beta, deviations);
-            result.iterations.push_back(run_iteration(
-                function, components, options, layout, counts, grid, deviations, engine, buffer));
-            result.evaluations += options.evaluations;
+            for (std::size_t iteration = 0; iteration < options.iterations; ++iteration) {
+                buffer.iteration = iteration;
+                run_iteration(function, 0, options, layout, counts, grid, deviations, engine, buffer);
+            }
+        } else {
+            result.iterations.reserve(options.iterations);
+            for (std::size_t iteration = 0; iteration < options.iterations; ++iteration) {
+                const auto counts = detail::allocate_samples(options.evaluations, options.adaptive_fraction,
+                                                             options.beta, deviations);
+                if constexpr (Mode == mode::weighted_integration) {
+                    buffer.iteration = iteration;
+                }
+                result.iterations.push_back(run_iteration(
+                    function, components, options, layout, counts, grid, deviations, engine, buffer));
+                result.evaluations += options.evaluations;
+            }
+            detail::summarize(result, options.adapt);
         }
-        detail::summarize(result, options.adapt);
 
         grid_ = std::move(grid);
         engine_ = engine;
         strata_ = std::move(layout);
         deviations_ = std::move(deviations);
+        last_evaluations_ = options.evaluations;
         return result;
     }
 
-private:
     // Workspace is bounded by the batch size, even when one stratum spans several batches.
-    struct batch_buffers {
+    template <mode Mode> struct batch_buffers : detail::sample_storage<Mode> {
         batch_buffers(std::size_t capacity, std::size_t dim, std::size_t components, bool train)
-            : coordinates(size_product(capacity, dim)),
+            : detail::sample_storage<Mode>(capacity), coordinates(size_product(capacity, dim)),
               values(size_product(capacity, components)), jacobians(capacity),
               bins(train ? coordinates.size() : 0) {}
 
@@ -210,16 +294,24 @@ private:
     }
 
     [[nodiscard]] std::vector<std::size_t> choose_strata(const integration_options& options) const {
+        const auto policy = options.stratification_policy;
+        if (policy != stratification_policy::preserve && policy != stratification_policy::recompute &&
+            policy != stratification_policy::automatic) {
+            throw std::invalid_argument("invalid stratification policy");
+        }
+        const bool frozen = !options.adapt && !strata_.empty();
         if (!options.strata.empty()) {
             if (options.strata.size() != grid_.dimensions()) {
                 throw std::invalid_argument("strata must specify a count for each axis");
             }
-            if (!options.adapt && !strata_.empty() && strata_ != options.strata) {
+            if (frozen && policy == stratification_policy::preserve && strata_ != options.strata) {
                 throw std::invalid_argument("cannot change the stratum layout of a frozen run");
             }
             return options.strata;
         }
-        if (!options.adapt && !strata_.empty()) {
+        const bool same_budget = options.evaluations == last_evaluations_;
+        if (frozen && (policy == stratification_policy::preserve ||
+                       (policy == stratification_policy::automatic && same_budget))) {
             return strata_;
         }
         const auto reserved = options.beta > 0
@@ -237,24 +329,33 @@ private:
         }
     }
 
-    template <class Function>
-    static iteration_result run_iteration(Function& function, std::size_t components,
-                                          const integration_options& options,
-                                          std::span<const std::size_t> layout,
-                                          std::span<const std::size_t> counts, adaptive_map& grid,
-                                          std::span<double> deviations, xoshiro256pp& engine,
-                                          batch_buffers& buffer) {
+    // The same draw order applies to all modes. Independent sampling passes zero
+    // components so the moment vectors and integrand output buffer have no storage.
+    template <mode Mode, class Function>
+    static iteration_result
+    run_iteration(Function& function, std::size_t components, const integration_options& options,
+                  std::span<const std::size_t> layout, std::span<const std::size_t> counts,
+                  adaptive_map& grid, std::span<double> deviations, xoshiro256pp& engine,
+                  batch_buffers<Mode>& buffer) {
         const auto dim = layout.size();
         const auto capacity = buffer.jacobians.size();
         const auto adapt_index = options.adaptation_component;
-        const bool train_map = !buffer.bins.empty();
+        const bool train_map = Mode == mode::standard && !buffer.bins.empty();
         auto training = train_map ? grid.training_buffer() : adaptive_map::training_data{};
-        const bool train_strata = options.adapt && options.beta > 0;
+        const bool train_strata = Mode == mode::standard && options.adapt && options.beta > 0;
         const auto volume = 1.0L / counts.size();
 
         std::vector<std::size_t> cell(dim);
         std::size_t generating_cell = 0;
         std::size_t left_in_cell = counts.front();
+        std::span<double> weights;
+        long double scale = 0;
+        long double normalization = 0;
+        if constexpr (Mode != mode::standard) {
+            weights = Mode == mode::sampling_only ? buffer.jacobians : buffer.weights;
+            scale = volume / options.iterations;
+            normalization = scale / left_in_cell;
+        }
         std::size_t reducing_cell = 0;
         std::vector<long double> mean(components);
         std::vector<long double> covariance(components * components);
@@ -276,15 +377,39 @@ private:
                     }
                 }
                 buffer.jacobians[point] = adaptive_map::checked_jacobian(jacobian);
+                if constexpr (Mode != mode::standard) {
+                    buffer.strata[point] = generating_cell;
+                    weights[point] = static_cast<double>(buffer.jacobians[point] * normalization);
+                    if (weights[point] == 0) {
+                        throw std::underflow_error("sampling weight is outside the double range");
+                    }
+                }
                 if (--left_in_cell == 0 && ++generating_cell < counts.size()) {
                     left_in_cell = counts[generating_cell];
+                    if constexpr (Mode != mode::standard) {
+                        normalization = scale / left_in_cell;
+                    }
                     next_cell(cell, layout);
                 }
             }
             const auto input = std::span<const double>{buffer.coordinates}.first(points * dim);
             const auto output = std::span<double>{buffer.values}.first(points * components);
-            std::ranges::fill(output, std::numeric_limits<double>::quiet_NaN());
-            std::invoke(function, points, input, output);
+            if constexpr (Mode != mode::sampling_only) {
+                std::ranges::fill(output, std::numeric_limits<double>::quiet_NaN());
+            }
+            if constexpr (Mode == mode::standard) {
+                std::invoke(function, points, input, output);
+            } else {
+                const sample_batch_view batch(dim, buffer.iteration, input, weights.first(points),
+                                              std::span<const std::size_t>{buffer.strata}.first(points),
+                                              counts);
+                if constexpr (Mode == mode::sampling_only) {
+                    std::invoke(function, batch);
+                    continue;
+                } else {
+                    std::invoke(function, batch, output);
+                }
+            }
             for (std::size_t point = 0; point < points; ++point) {
                 const auto values = output.subspan(point * components, components);
                 const auto jacobian = buffer.jacobians[point];
@@ -314,6 +439,9 @@ private:
                 current.clear();
             }
         }
+        if constexpr (Mode == mode::sampling_only) {
+            return {};
+        }
         if (train_map) {
             grid.train(training, options.alpha);
         }
@@ -336,6 +464,7 @@ private:
     bool automatic_grid_;
     std::vector<std::size_t> strata_;
     std::vector<double> deviations_;
+    std::size_t last_evaluations_ = 0;  // Per iteration of the last successful call.
 };
 
 }  // namespace vegas

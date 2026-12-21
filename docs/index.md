@@ -16,7 +16,9 @@ G. Peter Lepage, “Adaptive Multidimensional Integration: VEGAS Enhanced”,
 :maxdepth: 2
 
 guide
+sampling
 algorithm
 api
 validation
+sampling-validation
 ```

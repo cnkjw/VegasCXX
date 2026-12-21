@@ -8,7 +8,8 @@ dependencies. It uses the `vegas` namespace and combines an adaptive importance
 map with variance-based allocation of evaluations across strata.
 
 - Integrate scalar or vector functions over finite boxes, one point or one batch at a time.
-- Train a grid and stratum allocation, then freeze both for a production estimate.
+- Train a grid and stratum allocation, then [choose a production layout](docs/guide.md#production-stratification).
+- [Stream weighted samples or fill histograms during integration](docs/sampling.md).
 - Inspect per-iteration estimates, standard errors, covariance, and χ²/Q.
 - Use the internal `vegas::xoshiro256pp` engine directly as a standard C++ generator.
 
@@ -42,7 +43,13 @@ int main() {
 }
 ```
 
-The exact value is 0.25. Add this repository's `include/` directory to your
+The exact value is 0.25. By default, production keeps the trained layout
+and allocation (`preserve`). With a larger production budget, set
+`options.stratification_policy = vegas::stratification_policy::automatic`
+to reconsider the layout, or use `recompute` to start with uniform allocation.
+Clear any explicit `options.strata` to let VegasCXX balance the axes.
+
+Add this repository's `include/` directory to your
 include path, or use the CMake target.
 
 ```cmake
@@ -88,6 +95,11 @@ Open `build-docs/docs/html/index.html`. The [user guide](docs/guide.md) covers
 batched and vector integrals.
 
 ## Benchmarks
+
+The [weighted sampling comparison](docs/sampling-validation.md) reports
+timing and accuracy for all three production policies, Python vegas and
+the Owens Fortran routines against analytic integrals and bin densities.
+The Python and Fortran dependencies are optional.
 
 Five implementations ran single-threaded on an Apple M3. The benchmark uses
 three analytic integrals, 20,000 or 100,000 requested evaluations per

@@ -6,11 +6,32 @@
 :members:
 ```
 
+```{doxygenenum} vegas::stratification_policy
+```
+
 ```{doxygenstruct} vegas::integration_options
 :members:
 ```
 
 ```{doxygenclass} vegas::integrator
+:members:
+```
+
+## Weighted sampling
+
+```{doxygenstruct} vegas::sampling_options
+:members:
+```
+
+```{doxygenstruct} vegas::sample_info
+:members:
+```
+
+```{doxygenclass} vegas::sample_batch_view
+:members:
+```
+
+```{doxygenstruct} vegas::sampling_result
 :members:
 ```
 

@@ -7,6 +7,7 @@ project = "VegasCXX"
 release = os.environ.get("VEGAS_VERSION", "0.1.0")
 extensions = ["myst_parser", "breathe", "sphinx.ext.mathjax"]
 myst_enable_extensions = ["dollarmath", "amsmath"]
+myst_heading_anchors = 2
 html_theme = "furo"
 html_baseurl = "https://cnkjw.github.io/VegasCXX/"
 html_theme_options = {
