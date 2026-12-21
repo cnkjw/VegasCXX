@@ -20,6 +20,7 @@ import vegas
 BINS = 38
 BIN_VOLUME = 2.5 * 1.6
 PASSES = 6
+POLICIES = ("preserve", "recompute", "automatic")
 CENTERS = (np.arange(BINS) + 0.5) / BINS
 EXACT = (CENTERS[:, None] + [-0.49, 1.0]) * 1.5**3 / (BINS * BIN_VOLUME)
 
@@ -120,8 +121,8 @@ def python_histogram(seed, matched=False, mode="random_batch"):
             for x, w in integ.random_batch():
                 fill(x, w / PASSES)
     elapsed = perf_counter() - split
-    if matched:
-        np.testing.assert_equal(list(integ.nstrat), [17] * 4)
+    np.testing.assert_equal(list(integ.nstrat), [17] * 4 if matched else [13, 13, 12, 12])
+    np.testing.assert_equal(seen, PASSES * (167_042 if matched else 194_688))
     hist[:, 2:] = np.sqrt(hist[:, 2:])
     return Run(int(trained.sum_neval), split - start, seen, elapsed, hist[:, 0].sum() * BIN_VOLUME, hist)
 
@@ -186,10 +187,12 @@ def compare(args, directory):
             schedules = ("requested", "matched")
             for schedule in (schedules if (k + repeat) % 2 == 0 else schedules[::-1]):
                 matched = schedule == "matched"
+                prefix = "matched-" if matched else ""
                 jobs = {
-                    "VegasCXX": lambda: cpp(driver, seed, "matched" if matched else "histogram"),
-                    "Python": lambda: python_histogram(seed, matched),
+                    f"VegasCXX-{policy}": lambda p=policy: cpp(driver, seed, prefix + p)
+                    for policy in POLICIES
                 }
+                jobs["Python"] = lambda: python_histogram(seed, matched)
                 if args.owens:
                     jobs["Owens"] = lambda: fortran(owens, seed, schedule)
                 names = list(jobs)
@@ -197,12 +200,17 @@ def compare(args, directory):
                 for name in names[offset:] + names[:offset]:
                     r = jobs[name]()
                     check_run(r, matched)
+                    if name.startswith("VegasCXX-") and not matched:
+                        np.testing.assert_equal((r.trained, r.points), (60_000, 1_200_000))
                     group = current[schedule, name]
                     if group:
                         np.testing.assert_array_equal(r.bins, group[0].bins)
                     group.append(r)
                     rows.append([schedule, name, seed, repeat, r.trained, r.points, r.train_s,
                                  r.production_s, *r.totals, *np.mean((r.bins[:, :2] - EXACT)**2, axis=0)])
+                # Both budgets change the balanced layout, so the two streams must coincide.
+                np.testing.assert_array_equal(current[schedule, "VegasCXX-automatic"][-1].bins,
+                                              current[schedule, "VegasCXX-recompute"][-1].bins)
         for key, group in current.items():
             results[key].append(group)
         if args.owens:
@@ -213,8 +221,7 @@ def compare(args, directory):
                 np.testing.assert_equal((timed.trained, timed.points), (original.trained, original.points))
                 np.testing.assert_array_equal(timed.bins, original.bins)
 
-        baseline = current["requested", "VegasCXX"][0]
-        np.testing.assert_equal((baseline.trained, baseline.points), (60_000, 1_200_000))
+        baseline = current["requested", "VegasCXX-preserve"][0]
         for mode in (modes if k % 2 == 0 else modes[::-1]) + (["vector"] if k == 0 else []):
             other = cpp(driver, seed, mode)
             times[mode].append(other.production_s)

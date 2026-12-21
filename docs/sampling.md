@@ -66,7 +66,8 @@ A sampling call ignores callback return values and skips integral statistics.
 Its result records the total evaluations, iterations and number of strata per
 iteration. The default `sampling_options` draws one pass of 1000 points with
 a batch limit of 4096. Copy settings with `sampling_options::from(opts)` to
-reuse the budget, batch size, stratum layout, `beta` and `adaptive_fraction`.
+reuse the budget, batch size, explicit strata, stratification policy, `beta`
+and `adaptive_fraction`.
 Sampling always freezes adaptation. Each stratum needs at least two points
 per iteration, including when the budget changes after training.
 
@@ -144,7 +145,21 @@ For covariance among a small number of observables, use vector integration.
 A successful call consumes a fresh stream. To compare two methods point for
 point, copy the full integrator **before** either call and use identical
 budgets and allocation settings. A first frozen call initializes a layout.
-Subsequent frozen calls preserve the layout, grid and learned deviations.
+Subsequent frozen calls preserve the trained map. By default they also keep
+the layout and learned deviations. To change the layout when increasing the
+budget, set the [production policy](guide.md#production-stratification)
+before calling `integrate_weighted` or copying the options for sampling.
+
+```cpp
+opts.evaluations = 200'000;
+opts.strata.clear();
+opts.stratification_policy = vegas::stratification_policy::automatic;
+auto sampling = vegas::sampling_options::from(opts);
+```
+
+Changing the layout discards the old deviations. Use `recompute` to discard
+them even on the same layout. Copy the integrator first if you will need
+the original allocation again. Cell indices are local to a layout.
 An exception leaves the integrator unchanged. External fills already performed
 by the callback survive. Use temporary accumulators and merge on success
 if the application needs rollback.

@@ -117,6 +117,7 @@ public:
         frozen.beta = options.beta;
         frozen.adaptive_fraction = options.adaptive_fraction;
         frozen.strata = options.strata;
+        frozen.stratification_policy = options.stratification_policy;
         return run<mode::sampling_only>(1, function, frozen);
     }
 
@@ -171,7 +172,9 @@ private:
         validate(components, options);
         auto layout = choose_strata(options);
         const auto cells = detail::count_strata(layout, options.evaluations / 2);
-        auto deviations = layout == strata_ ? deviations_ : std::vector<double>(cells);
+        const bool reset =
+            !options.adapt && options.stratification_policy == stratification_policy::recompute;
+        auto deviations = !reset && layout == strata_ ? deviations_ : std::vector<double>(cells);
         auto grid = grid_;
         if (automatic_grid_ && (options.adapt || strata_.empty())) {
             constexpr std::size_t max_bins = 1000;
@@ -218,6 +221,7 @@ private:
         engine_ = engine;
         strata_ = std::move(layout);
         deviations_ = std::move(deviations);
+        last_evaluations_ = options.evaluations;
         return result;
     }
 
@@ -290,16 +294,24 @@ private:
     }
 
     [[nodiscard]] std::vector<std::size_t> choose_strata(const integration_options& options) const {
+        const auto policy = options.stratification_policy;
+        if (policy != stratification_policy::preserve && policy != stratification_policy::recompute &&
+            policy != stratification_policy::automatic) {
+            throw std::invalid_argument("invalid stratification policy");
+        }
+        const bool frozen = !options.adapt && !strata_.empty();
         if (!options.strata.empty()) {
             if (options.strata.size() != grid_.dimensions()) {
                 throw std::invalid_argument("strata must specify a count for each axis");
             }
-            if (!options.adapt && !strata_.empty() && strata_ != options.strata) {
+            if (frozen && policy == stratification_policy::preserve && strata_ != options.strata) {
                 throw std::invalid_argument("cannot change the stratum layout of a frozen run");
             }
             return options.strata;
         }
-        if (!options.adapt && !strata_.empty()) {
+        const bool same_budget = options.evaluations == last_evaluations_;
+        if (frozen && (policy == stratification_policy::preserve ||
+                       (policy == stratification_policy::automatic && same_budget))) {
             return strata_;
         }
         const auto reserved = options.beta > 0
@@ -452,6 +464,7 @@ private:
     bool automatic_grid_;
     std::vector<std::size_t> strata_;
     std::vector<double> deviations_;
+    std::size_t last_evaluations_ = 0;  // Per iteration of the last successful call.
 };
 
 }  // namespace vegas

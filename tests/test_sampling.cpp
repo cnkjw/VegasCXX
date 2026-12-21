@@ -102,6 +102,97 @@ static void test_map_and_batches() {
     }
 }
 
+static void test_stratification_policies() {
+    using policy = vegas::stratification_policy;
+    // Positional initializers from before the policy was added must still preserve the layout.
+    vegas::integration_options train{1, 80, 0, 0.75, 0.75, true, 7, 0, {4}};
+    vegas::sampling_options opts{1, 80, 3, 0.75, 0.75, {}};
+    check(train.stratification_policy == policy::preserve && opts.stratification_policy == policy::preserve,
+          "preserve is the default for both APIs");
+    vegas::integrator source(vegas::adaptive_map({{0, 1}}, 1), 246);
+    auto f = [](auto x) { return x[0] >= 0.75 ? x[0] : 0.0; };
+    (void)source(f, train);
+
+    // Only the last quarter has nonzero deviation. Count actual visits across batch boundaries.
+    auto allocation = [&](vegas::integrator& integ) {
+        std::vector<std::size_t> visits;
+        const auto result = integ.sample_batch(
+            [&](const auto& batch) {
+                for (std::size_t i = 0; i < batch.size(); ++i) {
+                    if (batch.stratum(i) == visits.size()) {
+                        visits.push_back(0);
+                    }
+                    ++visits.at(batch.stratum(i));
+                }
+            },
+            opts);
+        check(result.strata == visits.size() && result.evaluations == opts.iterations * opts.evaluations,
+              "layout and exact budget");
+        return visits;
+    };
+    auto retained = source;
+    opts.evaluations = 160;
+    check(allocation(retained) == std::vector<std::size_t>{10, 10, 10, 130}, "legacy budget increase");
+
+    opts.stratification_policy = policy::automatic;
+    opts.evaluations = 80;
+    opts.iterations = 2;
+    auto automatic = source;
+    check(allocation(automatic) == std::vector<std::size_t>{10, 10, 10, 130},
+          "changing only the iteration count preserves custom strata and deviations");
+    opts.iterations = 1;
+    opts.evaluations = 33;  // Balanced layout still has four cells.
+    check(allocation(automatic) == std::vector<std::size_t>{3, 2, 2, 26},
+          "same layout keeps learned deviations after a budget change");
+    opts.evaluations = 96;
+    check(allocation(automatic) == std::vector<std::size_t>(12, 8), "grow and reset allocation");
+    opts.evaluations = 6;
+    check(allocation(automatic) == std::vector<std::size_t>{6}, "shrink below old two-point minimum");
+    opts.stratification_policy = policy::preserve;
+    check_throws<std::invalid_argument>([&] { (void)allocation(retained); });
+
+    opts.evaluations = 80;
+    opts.stratification_policy = policy::recompute;
+    auto rebuilt = source;
+    check(allocation(rebuilt) == std::vector<std::size_t>(10, 8), "rebalance even at the same budget");
+    rebuilt = source;
+    opts.strata = {4};
+    check(allocation(rebuilt) == std::vector<std::size_t>(4, 20), "forced reset at the same layout");
+    opts.stratification_policy = policy::preserve;
+    check(allocation(rebuilt) == std::vector<std::size_t>(4, 20), "reset persists on success");
+    for (auto p : {policy::automatic, policy::recompute}) {
+        auto pinned = source;
+        opts.stratification_policy = p;
+        opts.strata = {2};
+        check(allocation(pinned) == std::vector<std::size_t>{40, 40}, "explicit replacement layout");
+        opts.strata = {41};
+        check_throws<std::invalid_argument>([&] { (void)allocation(pinned); });
+        opts.strata = {2, 2};
+        check_throws<std::invalid_argument>([&] { (void)allocation(pinned); });
+    }
+
+    // A failed change must not advance the remembered budget, layout, deviations or RNG.
+    opts.strata.clear();
+    opts.evaluations = 96;
+    opts.stratification_policy = policy::automatic;
+    auto retry = source;
+    check_throws<std::runtime_error>([&] {
+        retry.sample([](auto, auto) { throw std::runtime_error("interrupt"); }, opts);
+    });
+    check(retry.strata()[0] == 4, "layout rollback");
+    auto reference = source;
+    check(allocation(retry) == allocation(reference), "retry still detects the budget change");
+    check(retry(f, train).mean == reference(f, train).mean, "retry preserves the stream");
+    opts.stratification_policy = static_cast<policy>(-1);
+    check_throws<std::invalid_argument>([&] { (void)allocation(retry); });
+
+    // The production policy must not reset learned allocations during continued training.
+    reference = source;
+    const auto expected = reference(f, train);
+    train.stratification_policy = policy::recompute;
+    check(source(f, train).mean == expected.mean, "training ignores the production policy");
+}
+
 static void test_failures() {
     vegas::integrator integ({{0, 1}}, 9);
     auto original = integ;
@@ -136,5 +227,6 @@ static void test_failures() {
 int main() {
     test_volume_and_counts();
     test_map_and_batches();
+    test_stratification_policies();
     test_failures();
 }

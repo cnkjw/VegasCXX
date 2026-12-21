@@ -6,7 +6,9 @@
 reference sequence and jumps, map round trips and Jacobians, pretraining,
 exact sample budgets, covariance-weighted and unweighted iteration summaries,
 rank-deficient results, signed and vector integrals, equality across batch
-sizes, frozen sampling, and state preservation when a callback fails.
+sizes, all three production stratification policies, and state preservation
+when a callback fails. The [weighted sampling study](sampling-validation.md)
+compares the policies at equal requested and equal actual evaluation counts.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release

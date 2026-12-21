@@ -45,7 +45,7 @@ static void compare(const vegas::integration_result& a, const vegas::integration
     }
 }
 
-static void test_signed_histogram() {
+static void test_signed_histogram(vegas::stratification_policy policy) {
     vegas::integrator integ({{0, 1}, {0, 1}}, 46);
     vegas::integration_options options;
     options.iterations = 4;
@@ -57,6 +57,7 @@ static void test_signed_histogram() {
     auto sampler = integ;
     auto vector_reference = integ;
     options.adapt = false;
+    options.stratification_policy = policy;
     options.strata.clear();
     options.evaluations = 3001;
     options.batch_size = 9;
@@ -84,6 +85,9 @@ static void test_signed_histogram() {
         },
         options);
     compare(actual, expected);
+    const auto layout = policy == vegas::stratification_policy::preserve ? std::array{7, 5}
+                                                                         : std::array{19, 19};
+    check(std::ranges::equal(integ.strata(), layout), "production layout follows the policy");
     check(weights.size() == actual.evaluations, "one callback per evaluation");
     check_close(std::accumulate(bins.begin(), bins.end(), 0.0), actual.value(), 1e-14);
     check_close(actual.value(), 0, 6 * actual.standard_error());
@@ -214,7 +218,9 @@ static void test_errors() {
 }
 
 int main() {
-    test_signed_histogram();
+    test_signed_histogram(vegas::stratification_policy::preserve);
+    test_signed_histogram(vegas::stratification_policy::recompute);
+    test_signed_histogram(vegas::stratification_policy::automatic);
     test_components();
     test_errors();
 }

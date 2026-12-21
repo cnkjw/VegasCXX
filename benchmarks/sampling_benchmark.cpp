@@ -44,7 +44,9 @@ int main(int argc, char** argv) try {
     }
     const std::string_view mode = argv[1];
     const auto seed = benchmark::integer<std::uint32_t>(argv[2]);
-    const bool matched = mode == "matched";
+    const bool matched = mode == "matched" || mode.starts_with("matched-");
+    // Keep the original "matched" mode as an alias for "matched-recompute".
+    const auto policy = mode == "matched" ? "recompute" : (matched ? mode.substr(8) : mode);
     const std::array<vegas::interval, 4> box{{{0, 1}, {0, 1}, {0, 1}, {0, 1}}};
     // 170 map intervals per axis accommodate both the 10 and 17 stratum layouts.
     auto integ = matched ? vegas::integrator(vegas::adaptive_map(box, 170), seed)
@@ -65,10 +67,15 @@ int main(int argc, char** argv) try {
     opts.adapt = false;
     opts.iterations = 6;
     opts.evaluations = matched ? 167'042 : 200'000;
+    opts.strata.clear();  // Let the policy select the production layout.
+    if (policy == "recompute") {
+        opts.stratification_policy = vegas::stratification_policy::recompute;
+    } else if (policy == "automatic") {
+        opts.stratification_policy = vegas::stratification_policy::automatic;
+    }
     if (matched) {
-        // Freeze the learned map in a new layout, with a distinct production stream.
-        integ = vegas::integrator(integ.grid(), seed ^ 0x8000'0000U);
-        opts.strata.assign(4, 17);
+        // Keep the production stream from the original matched-count comparison for all policies.
+        integ.seed(seed ^ 0x8000'0000U);
     }
     if (argc == 4) {
         if (mode != "histogram") {
@@ -100,7 +107,8 @@ int main(int argc, char** argv) try {
         if (std::abs(checksum - result.value()) > 1e-12) {
             throw std::runtime_error("weighted checksum mismatch");
         }
-    } else if (mode == "histogram" || matched) {
+    } else if (mode == "histogram" || policy == "preserve" || policy == "recompute" ||
+               policy == "automatic") {
         const auto result = integ.integrate_weighted(
             [&](point x, auto s) {
                 if (replay.is_open()) {
@@ -152,6 +160,12 @@ int main(int argc, char** argv) try {
         throw std::invalid_argument("unknown sampling mode");
     }
     const auto elapsed = std::chrono::duration<double>(benchmark::clock::now() - start).count();
+    const bool preserve = opts.stratification_policy == vegas::stratification_policy::preserve;
+    const auto expected = matched ? (preserve ? std::array{10, 10, 10, 10} : std::array{17, 17, 17, 17})
+                                  : (preserve ? std::array{5, 5, 5, 5} : std::array{13, 13, 12, 12});
+    if (!std::ranges::equal(integ.strata(), expected)) {
+        throw std::runtime_error("unexpected production layout");
+    }
     const auto train_seconds = std::chrono::duration<double>(start - training_start).count();
     std::cout << std::setprecision(17) << training.evaluations << ' ' << train_seconds << ' '
               << evaluations << ' ' << elapsed << ' '

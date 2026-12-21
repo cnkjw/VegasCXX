@@ -6,6 +6,9 @@
 :members:
 ```
 
+```{doxygenenum} vegas::stratification_policy
+```
+
 ```{doxygenstruct} vegas::integration_options
 :members:
 ```
